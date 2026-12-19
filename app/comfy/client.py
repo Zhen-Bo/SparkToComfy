@@ -22,6 +22,11 @@ COMFY_URL = SETTINGS.url.rstrip("/")
 TIMEOUT = 30.0
 RETRY_FIRST = 1.0  # first reconnect backoff, in seconds
 RETRY_CAP = 30.0  # reconnect backoff ceiling, in seconds
+# A ComfyUI that goes silent without closing the socket (its host sleeps or loses power) is noticed
+# within these three summed. ComfyUI answers a ping within a second, even while generating.
+PING_INTERVAL = 5.0
+PING_TIMEOUT = 10.0
+CLOSE_TIMEOUT = 2.0
 _LORA_PAGE = 100
 # The listing is read on every cover request, and ComfyUI pages it out slowly.
 _LORA_CACHE_SECONDS = 60.0
@@ -215,7 +220,11 @@ class ComfyClient:
     async def _run_connection(self, on_event) -> None:
         self.client_id = uuid.uuid4().hex
         async with websockets.connect(
-            _ws_url(self.base_url, self.client_id), max_size=None
+            _ws_url(self.base_url, self.client_id),
+            max_size=None,
+            ping_interval=PING_INTERVAL,
+            ping_timeout=PING_TIMEOUT,
+            close_timeout=CLOSE_TIMEOUT,
         ) as socket:
             await socket.send(
                 json.dumps(
