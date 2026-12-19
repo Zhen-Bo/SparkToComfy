@@ -1,10 +1,14 @@
 """HTTP-level checks: forms, request validation, history, images, cancel and error shape."""
 
+import asyncio
+import io
 import re
 import uuid
 
+import httpx
 import pytest
 from conftest import assert_camel
+from PIL import Image
 
 from app.database import HISTORY_LIMIT, JobSubmission, now
 from app.history.router import LIMIT_HEADER
@@ -267,8 +271,145 @@ async def test_image_rejects_non_integer_index(client):
     assert resp.status_code == 422, (resp.status_code, resp.json())
 
 
-async def test_image_errors_are_never_cached(client):
+def _png(width=60, height=90) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (width, height), (200, 120, 40)).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+async def _done_job(rt, example_values) -> str:
+    pid = "done-" + uuid.uuid4().hex
+    await rt.db.insert_finished(
+        JobSubmission(
+            prompt_id=pid,
+            session_id=uuid.uuid4().hex,
+            workflow_id="example",
+            params=example_values,
+            created_at=now(),
+        ),
+        "done",
+        images=[
+            {"filename": "out.png", "subfolder": "API\\2026-12-19", "type": "output"}
+        ],
+    )
+    return pid
+
+
+@pytest.fixture
+async def comfy_view(rt, monkeypatch):
+    """ComfyUI's /api/view serving out.png; flip state to remove the file or take ComfyUI down."""
+    state = {"png": _png(), "gets": 0, "down": False}
+
+    async def view(request):
+        if state["down"]:
+            raise httpx.ConnectError("ComfyUI is down")
+        assert request.url.path == "/api/view", request.url
+        if state["png"] is None or request.url.params["filename"] != "out.png":
+            return httpx.Response(404)
+        if request.method == "HEAD":
+            return httpx.Response(200, headers={"Content-Type": "image/png"})
+        state["gets"] += 1
+        await asyncio.sleep(0.05)  # long enough for concurrent requests to overlap
+        return httpx.Response(
+            200, content=state["png"], headers={"Content-Type": "image/png"}
+        )
+
+    async with httpx.AsyncClient(
+        base_url="http://comfy.test", transport=httpx.MockTransport(view)
+    ) as fake:
+        monkeypatch.setattr(rt.comfy, "http", fake)
+        yield state
+
+
+async def test_image_without_size_is_the_full_jpeg(
+    client, rt, example_values, comfy_view
+):
+    pid = await _done_job(rt, example_values)
+    resp = await client.get(f"/v1/images/{pid}", params={"index": 0})
+    assert resp.status_code == 200, resp.status_code
+    assert resp.headers["content-type"] == "image/jpeg", resp.headers
+    assert resp.headers["cache-control"] == "public, max-age=2592000, immutable", (
+        resp.headers
+    )
+    with Image.open(io.BytesIO(resp.content)) as img:
+        assert (img.format, img.size) == ("JPEG", (60, 90)), (img.format, img.size)
+    assert (rt.jpgs.directory / "2026-12-19-out.jpg").is_file(), list(
+        rt.jpgs.directory.iterdir()
+    )
+
+
+async def test_image_orig_is_the_png_kept_only_by_cloudflare(
+    client, rt, example_values, comfy_view
+):
+    pid = await _done_job(rt, example_values)
+    resp = await client.get(f"/v1/images/{pid}", params={"index": 0, "size": "orig"})
+    assert resp.status_code == 200 and resp.content == comfy_view["png"], (
+        resp.status_code
+    )
+    assert resp.headers["cache-control"] == "no-store", resp.headers
+    assert resp.headers["cloudflare-cdn-cache-control"] == "max-age=2592000", (
+        resp.headers
+    )
+    assert resp.headers["content-length"] == str(len(comfy_view["png"])), resp.headers
+
+
+@pytest.mark.parametrize(("size", "edge"), [("small", 384), ("medium", 768)])
+async def test_image_thumbnails_fit_their_edge(
+    client, rt, example_values, comfy_view, size, edge
+):
+    comfy_view["png"] = _png(1000, 1500)
+    pid = await _done_job(rt, example_values)
+    resp = await client.get(f"/v1/images/{pid}", params={"size": size})
+    assert resp.status_code == 200 and resp.headers["content-type"] == "image/jpeg", (
+        resp.headers
+    )
+    assert resp.headers["cache-control"] == "public, max-age=2592000, immutable", (
+        resp.headers
+    )
+    with Image.open(io.BytesIO(resp.content)) as img:
+        assert max(img.size) == edge, img.size
+
+
+async def test_image_concurrent_requests_share_one_conversion(
+    client, rt, example_values, comfy_view
+):
+    pid = await _done_job(rt, example_values)
+    sizes = ["large"] * 5 + ["small", "medium"]
+    resps = await asyncio.gather(
+        *(client.get(f"/v1/images/{pid}", params={"size": s}) for s in sizes)
+    )
+    assert [r.status_code for r in resps] == [200] * len(sizes), [
+        r.status_code for r in resps
+    ]
+    assert comfy_view["gets"] == 1, comfy_view["gets"]
+
+
+async def test_image_jpeg_outlives_its_png(client, rt, example_values, comfy_view):
+    pid = await _done_job(rt, example_values)
+    assert (await client.get(f"/v1/images/{pid}")).status_code == 200
+    comfy_view["png"] = None
+    resp = await client.get(f"/v1/images/{pid}")
+    assert resp.status_code == 200 and resp.headers["content-type"] == "image/jpeg", (
+        resp.status_code
+    )
+    assert (
+        await client.get(f"/v1/images/{pid}", params={"size": "orig"})
+    ).status_code == 404
+
+
+async def test_image_rejects_unknown_size(client):
+    resp = await client.get(f"/v1/images/{uuid.uuid4().hex}", params={"size": "huge"})
+    assert resp.status_code == 422, resp.status_code
+
+
+async def test_image_errors_are_never_cached(client, rt, example_values, comfy_view):
     resp = await client.get(f"/v1/images/{uuid.uuid4().hex}")
+    assert resp.status_code == 404 and resp.headers["cache-control"] == "no-store", (
+        resp.headers
+    )
+    comfy_view["png"] = None
+    pid = await _done_job(rt, example_values)
+    resp = await client.get(f"/v1/images/{pid}")
     assert resp.status_code == 404 and resp.headers["cache-control"] == "no-store", (
         resp.headers
     )

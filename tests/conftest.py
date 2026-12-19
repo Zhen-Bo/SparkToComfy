@@ -87,13 +87,14 @@ def _no_comfyui(request: httpx.Request) -> httpx.Response:
 
 
 @pytest_asyncio.fixture
-async def rt(db_path):
+async def rt(db_path, tmp_path):
     """One Runtime per test, and it is the one the app serves this request from.
     Its ComfyUI refuses every HTTP request; a test that needs answers mocks them."""
     value = await runtime.build(
         db_path=db_path,
         comfy=ComfyClient(transport=httpx.MockTransport(_no_comfyui)),
         registry=EXAMPLE_REGISTRY,
+        jpg_dir=tmp_path / "jpg",
     )
     api.state.runtime = value
     yield value

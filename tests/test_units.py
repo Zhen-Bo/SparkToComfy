@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from app.comfy import client as comfy_client
 from app.config import WorkflowCatalog, load_workflows
 from app.database import JobSubmission, now
+from app.images.jpgs import jpg_name
 from app.jobs import controls
 from app.jobs import eta as eta_module
 from app.jobs.eta import COLD_START_SECONDS, EtaModel
@@ -473,3 +474,22 @@ def test_ws_contract_covers_every_job_status():
     assert set(JOB_STATUSES) == {"queued", "running", "done", "error", "cancelled"}, (
         JOB_STATUSES
     )
+
+
+# --- display JPEGs ---
+
+
+def test_jpg_name_drops_the_top_folder_and_flattens_the_rest():
+    cases = [
+        (
+            {"subfolder": "API\\2026-12-19", "filename": "13-36-58-7-m_00001_.png"},
+            "2026-12-19-13-36-58-7-m_00001_.jpg",
+        ),
+        (
+            {"subfolder": "API_local/2026-12-19/model", "filename": "x_00001_.png"},
+            "2026-12-19-model-x_00001_.jpg",
+        ),
+        ({"subfolder": "", "filename": "x.png"}, "x.jpg"),
+    ]
+    for ref, expected in cases:
+        assert jpg_name(ref) == expected, (ref, jpg_name(ref))

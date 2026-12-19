@@ -20,3 +20,6 @@ config/parameter/*.yaml
 !config/parameter/example.yaml
 config/workflow/*.json
 !config/workflow/example.json
+
+# Display JPEGs made from ComfyUI outputs
+/jpg/
