@@ -267,6 +267,13 @@ async def test_image_rejects_non_integer_index(client):
     assert resp.status_code == 422, (resp.status_code, resp.json())
 
 
+async def test_image_errors_are_never_cached(client):
+    resp = await client.get(f"/v1/images/{uuid.uuid4().hex}")
+    assert resp.status_code == 404 and resp.headers["cache-control"] == "no-store", (
+        resp.headers
+    )
+
+
 # --- cancel ---
 
 
