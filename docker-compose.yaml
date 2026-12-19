@@ -19,7 +19,5 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./config:/app/config:ro
-      - comfypanel-data:/app/data
-
-volumes:
-  comfypanel-data:
+      - ./data:/app/data
+      - ./jpg:/app/jpg
