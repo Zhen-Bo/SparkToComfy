@@ -80,6 +80,30 @@ async def get_image(
     return Response(data, media_type="image/jpeg", headers={"Cache-Control": JPG_CACHE})
 
 
+@router.head(
+    "/images/{promptId}",
+    tags=["images"],
+    summary="Check whether an output image can be served",
+    description=(
+        "Answers 200 when the image of this size can be served, 404 when its files are gone and "
+        "502 when ComfyUI is unreachable; sends no body. A JPEG already on this service's disk "
+        "answers 200 without asking ComfyUI; size=orig always asks ComfyUI for the PNG."
+    ),
+    responses=errors.responses(404, 422, 502),
+)
+async def probe_image(
+    prompt_id: PromptId,
+    rt: RuntimeDep,
+    index: Index = 0,
+    size: Annotated[Size, Query()] = "large",
+) -> Response:
+    ref = await _ref(rt, prompt_id, index)
+    if size == "orig" or not rt.jpgs.has(ref):
+        with _upstream_errors():
+            await rt.comfy.check_view(ref)
+    return Response(headers={"Cache-Control": "no-store"})
+
+
 async def _ref(rt, prompt_id: str, index: int) -> dict:
     ref = await rt.db.get_image_ref(prompt_id, index)
     if ref is None:

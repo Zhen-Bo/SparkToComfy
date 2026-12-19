@@ -62,6 +62,9 @@ class JpgStore:
     def path(self, ref: dict) -> Path:
         return self.directory / jpg_name(ref)
 
+    def has(self, ref: dict) -> bool:
+        return self.path(ref).is_file()
+
     async def full(self, ref: dict, comfy: ComfyClient) -> Path:
         """The full-size JPEG, made from the PNG the first time it is asked for."""
         path = self.path(ref)

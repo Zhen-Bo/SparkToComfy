@@ -415,6 +415,33 @@ async def test_image_errors_are_never_cached(client, rt, example_values, comfy_v
     )
 
 
+async def test_image_head_reports_what_can_be_served(
+    client, rt, example_values, comfy_view
+):
+    pid = await _done_job(rt, example_values)
+
+    async def head(size):
+        resp = await client.head(f"/v1/images/{pid}", params={"size": size})
+        assert resp.content == b"" and resp.headers["cache-control"] == "no-store", (
+            resp.headers
+        )
+        return resp.status_code
+
+    assert (await head("orig"), await head("large")) == (200, 200)
+    assert comfy_view["gets"] == 0, "HEAD must not transfer or convert the image"
+
+    comfy_view["png"] = None
+    assert (await head("orig"), await head("large")) == (404, 404)
+
+    comfy_view["png"] = _png()
+    assert (await client.get(f"/v1/images/{pid}")).status_code == 200
+    comfy_view["png"] = None
+    assert (await head("orig"), await head("large")) == (404, 200)
+
+    comfy_view["down"] = True
+    assert (await head("orig"), await head("large")) == (502, 200)
+
+
 # --- cancel ---
 
 

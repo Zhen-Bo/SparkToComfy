@@ -153,6 +153,18 @@ class ComfyClient:
             raise
         return resp
 
+    async def check_view(self, ref: dict) -> None:
+        """Raise like stream_view when the output image cannot be served; transfer nothing."""
+        resp = await self.http.head(
+            "/api/view",
+            params={
+                "filename": ref["filename"],
+                "subfolder": ref["subfolder"],
+                "type": ref["type"],
+            },
+        )
+        resp.raise_for_status()
+
     async def _on_message(self, on_event, raw) -> None:
         if isinstance(raw, bytes):
             if len(raw) < 8:
