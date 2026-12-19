@@ -77,7 +77,8 @@ flowchart LR
 | `GET` | `/v1/jobs/{promptId}` | 查一個工作的狀態：queued、running、done 或 error |
 | `GET` | `/v1/history` | 取得這個 session 的生成紀錄，上限 50 筆 |
 | `DELETE`  | `/v1/history` | 刪除屬於這個 session 的所有生成紀錄，軟刪除 |
-| `GET` | `/v1/images/{promptId}` | 輸出圖，後端直接轉接 ComfyUI 的 `/view` API |
+| `GET` | `/v1/images/{promptId}` | 輸出圖：預設是後端產生的全尺寸 JPEG，`size=small` 或 `size=medium` 是縮圖，`size=orig` 是 ComfyUI 的原始 PNG |
+| `HEAD` | `/v1/images/{promptId}` | 確認這個尺寸的圖能不能取得 |
 | `GET` | `/v1/lora/cover` | 透過 lora manager 取得 lora 封面圖 |
 | `WS` | `/v1/ws` | 負責與前端即時通訊 |
 
@@ -153,6 +154,7 @@ SERVER__DOCS=true uv run uvicorn app.main:app --reload
 | `rate_limit.enabled` | `false` | 是否開啟 rate limit |
 | `rate_limit.window_minutes` | `60` | Rate limit 間隔時間 |
 | `rate_limit.max_generations` | `20` | 單一 IP 在視窗內能生成幾次 |
+| `images.jpg_cache_keep_days` | `90` | 每天定時清除指定日期前生成的 JPEG 圖片 |
 
 **環境變數會蓋過 TOML。**
 命名是「區段兩個底線欄位」，全大寫：
