@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { dimsKnown, outputDims } from '@/stores/catalog'
 import { connection } from '@/stores/connection'
-import ThemeSwitcher from '@/components/obs/ThemeSwitcher.vue'
+import SettingsButton from '@/components/obs/SettingsButton.vue'
 import ParameterFields from '@/components/obs/ParameterFields.vue'
 import GenerateButton from '@/components/obs/GenerateButton.vue'
 import OfflineOverlay from '@/components/obs/OfflineOverlay.vue'
@@ -29,7 +29,7 @@ const { t } = useI18n()
           </span>
         </p>
       </div>
-      <ThemeSwitcher />
+      <SettingsButton />
     </div>
 
     <!-- Keep the header outside the offline mask; covered controls also need inert to block keyboard access. -->

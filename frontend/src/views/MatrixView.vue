@@ -20,7 +20,7 @@ import GenerateButton from '@/components/obs/GenerateButton.vue'
 import StagePlate from '@/components/obs/StagePlate.vue'
 import QueueSlots from '@/components/obs/QueueSlots.vue'
 import HistoryRail from '@/components/obs/HistoryRail.vue'
-import ThemeSwitcher from '@/components/obs/ThemeSwitcher.vue'
+import SettingsButton from '@/components/obs/SettingsButton.vue'
 
 // Enable document scrolling for this long page (see style.css).
 document.documentElement.dataset.route = 'playground'
@@ -147,7 +147,7 @@ const FAMS = [...new Set(CATALOG.map((c) => c.family))]
       <span class="way">{{ t('playground.way') }}</span>
       <span class="heroact">
         <RouterLink class="backlink" to="/">{{ t('playground.back') }}</RouterLink>
-        <ThemeSwitcher />
+        <SettingsButton />
       </span>
     </header>
 

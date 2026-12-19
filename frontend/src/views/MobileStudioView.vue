@@ -9,7 +9,7 @@ import StagePlate from '@/components/obs/StagePlate.vue'
 import MobileSheet from '@/components/obs/MobileSheet.vue'
 import GenerateButton from '@/components/obs/GenerateButton.vue'
 import HistoryViewer from '@/components/obs/HistoryViewer.vue'
-import ThemeSwitcher from '@/components/obs/ThemeSwitcher.vue'
+import SettingsButton from '@/components/obs/SettingsButton.vue'
 import { PhClockCounterClockwise } from '@phosphor-icons/vue'
 
 const { t } = useI18n()
@@ -55,7 +55,7 @@ function onStageTap(e) {
           {{ t(connection.comfyOnline ? 'offline.badge.online' : 'offline.badge.offline') }}
         </span>
       </p>
-      <ThemeSwitcher />
+      <SettingsButton />
       </div>
     </header>
 

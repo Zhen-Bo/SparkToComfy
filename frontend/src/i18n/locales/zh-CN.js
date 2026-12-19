@@ -37,14 +37,8 @@ export default {
     lora: 'LoRA',
     positiveHint: '描述你要的画面，逗号分隔的 tag 或整句自然语言都可以',
   },
-  theme: {
-    switch: '切换色彩主题',
-    menu: '色彩主题',
-    amber: '深夜琥珀',
-    emerald: '灰阶祖母绿',
-    safelight: '暗房安全灯',
-    daylight: '日光纸面',
-    ops: '航管信号橙',
+  settings: {
+    open: '设置',
   },
   generate: {
     start: '开始生成',

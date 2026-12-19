@@ -37,14 +37,8 @@ export default {
     lora: 'LoRA',
     positiveHint: 'Describe the picture you want. Comma-separated tags and plain sentences both work.',
   },
-  theme: {
-    switch: 'Switch color theme',
-    menu: 'Color themes',
-    amber: 'Midnight Amber',
-    emerald: 'Graphite Emerald',
-    safelight: 'Darkroom Safelight',
-    daylight: 'Daylight Paper',
-    ops: 'Ops Signal Orange',
+  settings: {
+    open: 'Settings',
   },
   generate: {
     start: 'Generate',
