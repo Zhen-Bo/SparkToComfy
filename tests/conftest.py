@@ -7,6 +7,7 @@ import shutil
 from copy import deepcopy
 from pathlib import Path
 
+import httpx
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -15,6 +16,7 @@ from httpx import ASGITransport, AsyncClient
 os.environ.setdefault("SERVER__DOCS", "true")
 
 from app import runtime
+from app.comfy.client import ComfyClient
 from app.database import Database
 from app.main import api, app
 from app.settings import ROOT
@@ -80,10 +82,20 @@ def db_path(migrated_db, tmp_path):
     return fresh
 
 
+def _no_comfyui(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("tests never reach a real ComfyUI", request=request)
+
+
 @pytest_asyncio.fixture
-async def rt(db_path):
-    """One Runtime per test, and it is the one the app serves this request from."""
-    value = await runtime.build(db_path=db_path, registry=EXAMPLE_REGISTRY)
+async def rt(db_path, tmp_path):
+    """One Runtime per test, and it is the one the app serves this request from.
+    Its ComfyUI refuses every HTTP request; a test that needs answers mocks them."""
+    value = await runtime.build(
+        db_path=db_path,
+        comfy=ComfyClient(transport=httpx.MockTransport(_no_comfyui)),
+        registry=EXAMPLE_REGISTRY,
+        jpg_dir=tmp_path / "jpg",
+    )
     api.state.runtime = value
     yield value
     api.state.runtime = None

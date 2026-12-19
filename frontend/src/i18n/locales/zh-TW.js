@@ -94,6 +94,7 @@ export default {
     previewAlt: '生成預覽影格',
     done: '生成完成',
     failed: '本次生成失敗：{reason}',
+    transferFailed: '圖片傳輸失敗，請從歷史紀錄查看',
     cancelled: '本次生成已取消',
     retry: '重試',
     retryAria: '用同一組參數重試上一次生成',
@@ -157,6 +158,7 @@ export default {
     },
   },
   history: {
+    thumbFailed: '縮略圖無法取得',
     title: '歷史紀錄',
     fullTip: '已達上限 {limit} 張・會停止保留新紀錄',
     countTip: '顯示 {count} 張・上限 {limit} 張',
@@ -195,6 +197,10 @@ export default {
     backfill: '回填全部參數',
     backfillLabel: '回填參數',
     download: '下載圖片',
+    loading: '載入中',
+    loadFailed: '圖片取得失敗，請稍後再重試或是直接下載',
+    pngMissing: '原始 PNG 已遺失，改下載 JPG',
+    comfyOffline: 'ComfyUI 離線中，改下載 JPG',
   },
   notify: {
     generateFailed: '生成失敗：{reason}',

@@ -17,6 +17,7 @@ dependencies = [
     "alembic>=1.13",
     "httpx>=0.27",
     "structlog>=26.1.0",
+    "pillow>=13.0.0",
 ]
 
 [dependency-groups]

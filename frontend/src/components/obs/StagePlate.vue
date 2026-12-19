@@ -111,11 +111,14 @@ const previewOn = computed(() => Boolean(run.previewFrame) && !finalOn.value)
 const queueOn = computed(() => run.phase === 'queued' || run.phase === 'preparing')
 
 const outcome = computed(() => (run.busy ? null : run.lastOutcome))
-const outcomeText = computed(() =>
-  outcome.value?.kind === 'error'
-    ? t('stage.failed', { reason: outcome.value.reason })
-    : t('stage.cancelled'),
-)
+// A failed transfer is an error too, but retrying would generate a new image rather than fetch this one
+const OUTCOME_TEXT = {
+  error: (o) => t('stage.failed', { reason: o.reason }),
+  transfer: () => t('stage.transferFailed'),
+  cancelled: () => t('stage.cancelled'),
+}
+const outcomeText = computed(() => (outcome.value ? OUTCOME_TEXT[outcome.value.kind](outcome.value) : ''))
+const outcomeError = computed(() => outcome.value?.kind === 'error' || outcome.value?.kind === 'transfer')
 
 // Clear the live region between runs so repeated completions can be announced.
 const doneNote = ref('')
@@ -241,13 +244,13 @@ watch(
     </div>
     <div
       v-if="outcome"
-      :role="outcome.kind === 'error' ? 'alert' : 'status'"
+      :role="outcomeError ? 'alert' : 'status'"
       class="absolute inset-x-0 bottom-0 z-20 flex h-7 items-center gap-2 border-t bg-[hsl(var(--inset))]/85 pl-4 pr-1.5 upsbar"
-      :class="outcome.kind === 'error' ? 'border-destructive/70' : 'border-hairline'"
+      :class="outcomeError ? 'border-destructive/70' : 'border-hairline'"
     >
       <span
         class="min-w-0 flex-1 truncate font-sans text-[11px] font-bold tracking-[.14em]"
-        :class="outcome.kind === 'error' ? 'text-destructive' : 'text-muted-foreground'"
+        :class="outcomeError ? 'text-destructive' : 'text-muted-foreground'"
         :title="outcomeText"
       >{{ outcomeText }}</span>
       <button

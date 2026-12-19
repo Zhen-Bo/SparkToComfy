@@ -13,6 +13,8 @@ from app import config, errors, log, runtime
 from app.config import WorkflowCatalog
 from app.forms.router import router as forms_router
 from app.history.router import router as history_router
+from app.images.config import IMAGES
+from app.images.jpgs import JpgStore
 from app.images.router import router as images_router
 from app.jobs.config import RECONCILE
 from app.jobs.router import router as jobs_router
@@ -51,6 +53,23 @@ async def _reconcile_loop(rt: runtime.Runtime) -> None:
             logger.exception("Reconcile pass failed, retrying on the next beat")
 
 
+SWEEP_SECONDS = 24 * 60 * 60
+
+
+async def _sweep_loop(jpgs: JpgStore) -> None:
+    """Delete old display JPEGs at startup and then daily; a later request remakes any it needs."""
+    while True:
+        try:
+            removed = await asyncio.to_thread(jpgs.sweep, IMAGES.jpg_cache_keep_days)
+            if removed:
+                logger.info("jpg cache swept", removed=removed)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("JPG sweep failed, retrying tomorrow")
+        await asyncio.sleep(SWEEP_SECONDS)
+
+
 # Must stay below PING_TIMEOUT_MS in frontend/src/api/comfy.js.
 PING_SECONDS = 25
 
@@ -72,6 +91,7 @@ async def lifespan(_app: FastAPI):
         asyncio.create_task(_reload_loop(rt.catalog)),
         asyncio.create_task(_reconcile_loop(rt)),
         asyncio.create_task(_heartbeat_loop(rt.hub)),
+        asyncio.create_task(_sweep_loop(rt.jpgs)),
     ]
     yield
     for task in tasks:

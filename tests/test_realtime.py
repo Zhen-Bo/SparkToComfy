@@ -1,6 +1,7 @@
 """Realtime checks use isolated Runtimes and event-driven waits, not polling delays."""
 
 import asyncio
+import io
 import json
 import logging
 import uuid
@@ -9,12 +10,14 @@ from types import SimpleNamespace
 from typing import NamedTuple
 from unittest import mock
 
+import httpx
 import pytest
 import pytest_asyncio
 import structlog
 import websockets
 from conftest import AsgiWs, assert_camel
 from fastapi import HTTPException
+from PIL import Image
 from sqlalchemy import select
 
 from app import main as app_main
@@ -755,6 +758,36 @@ async def test_job_that_finished_unheard_is_settled_from_history(rt, comfy_onlin
         "status": "done",
         "images": [f"/v1/images/{pid}?index=0"],
     }, conn.received
+
+
+async def test_done_is_reported_once_the_jpeg_is_ready(rt, monkeypatch):
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 60), (10, 200, 90)).save(buf, format="PNG")
+
+    def view(request):
+        assert request.url.path == "/api/view", request.url
+        return httpx.Response(
+            200, content=buf.getvalue(), headers={"Content-Type": "image/png"}
+        )
+
+    conn = RecordingConn()
+    rt.hub.add_connection(LOST_SESSION, conn)
+    pid = "jpg-done-" + uuid.uuid4().hex
+    _in_flight(rt, pid)
+    rt.comfy.disconnected.clear()  # ComfyUI reports a finished job over its socket
+    ref = {"filename": "a.png", "subfolder": "API/2026-12-19", "type": "output"}
+    hist = {"outputs": {"9": {"images": [ref]}}, "status": {"status_str": "success"}}
+    async with httpx.AsyncClient(
+        base_url="http://comfy.test", transport=httpx.MockTransport(view)
+    ) as fake:
+        monkeypatch.setattr(rt.comfy, "http", fake)
+        async with _queue_says(rt, EMPTY_QUEUE):
+            await rt.events.succeed(pid, hist)
+        await conn.wait_for(1, what="done messages")
+    assert conn.received[-1]["status"] == "done", conn.received
+    assert (rt.jpgs.directory / "2026-12-19-a.jpg").is_file(), (
+        "the JPEG must exist before done"
+    )
 
 
 async def test_job_that_failed_unheard_is_settled_as_failed(rt, comfy_online):

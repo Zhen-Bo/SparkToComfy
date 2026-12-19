@@ -79,7 +79,12 @@ def _respond(status_code: int, code: str) -> JSONResponse:
         code=code,
         request_id=structlog.contextvars.get_contextvars().get("request_id", "-"),
     )
-    return JSONResponse(body.model_dump(by_alias=True), status_code=status_code)
+    # A failure is never stored by browsers or Cloudflare, so a retry asks again.
+    return JSONResponse(
+        body.model_dump(by_alias=True),
+        status_code=status_code,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def _fields(request: Request, status_code: int, code: str) -> dict[str, object]:

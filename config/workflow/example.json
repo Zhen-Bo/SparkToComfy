@@ -333,18 +333,6 @@
       "title": "easy clearCacheAll"
     }
   },
-  "20754": {
-    "inputs": {
-      "images": [
-        "20753",
-        0
-      ]
-    },
-    "class_type": "PreviewImage",
-    "_meta": {
-      "title": "預覽圖片"
-    }
-  },
   "20756": {
     "inputs": {
       "preset_resolution": "small",

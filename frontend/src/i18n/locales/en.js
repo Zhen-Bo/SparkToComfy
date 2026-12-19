@@ -93,6 +93,7 @@ export default {
     previewAlt: 'Generation preview frame',
     done: 'Generation complete',
     failed: 'This run failed: {reason}',
+    transferFailed: 'Image transfer failed. Open it from History.',
     cancelled: 'This run was cancelled',
     retry: 'Retry',
     retryAria: 'Retry the last run with the same parameters',
@@ -156,6 +157,7 @@ export default {
     },
   },
   history: {
+    thumbFailed: 'Thumbnail unavailable',
     title: 'History',
     fullTip: 'Limit of {limit} reached ・ New entries will no longer be kept',
     countTip: 'Showing {count} ・ Limit {limit}',
@@ -194,6 +196,10 @@ export default {
     backfill: 'Restore all parameters',
     backfillLabel: 'Restore',
     download: 'Download image',
+    loading: 'Loading',
+    loadFailed: "Couldn't load the image. Try again later, or download it.",
+    pngMissing: 'Original PNG is missing; downloading the JPG instead.',
+    comfyOffline: 'ComfyUI is offline; downloading the JPG instead.',
   },
   notify: {
     generateFailed: 'Generation failed: {reason}',

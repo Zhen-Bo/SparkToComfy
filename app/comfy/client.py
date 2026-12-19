@@ -5,6 +5,8 @@ import json
 import struct
 import time
 import uuid
+from collections.abc import Coroutine
+from typing import Any, TypeVar
 from urllib.parse import quote, urlparse
 
 import httpx
@@ -14,11 +16,17 @@ import websockets
 from app.comfy.config import SETTINGS
 
 logger = structlog.stdlib.get_logger(__name__)
+T = TypeVar("T")
 
 COMFY_URL = SETTINGS.url.rstrip("/")
 TIMEOUT = 30.0
 RETRY_FIRST = 1.0  # first reconnect backoff, in seconds
 RETRY_CAP = 30.0  # reconnect backoff ceiling, in seconds
+# A ComfyUI that goes silent without closing the socket (its host sleeps or loses power) is noticed
+# within these three summed. ComfyUI answers a ping within a second, even while generating.
+PING_INTERVAL = 5.0
+PING_TIMEOUT = 10.0
+CLOSE_TIMEOUT = 2.0
 _LORA_PAGE = 100
 # The listing is read on every cover request, and ComfyUI pages it out slowly.
 _LORA_CACHE_SECONDS = 60.0
@@ -78,6 +86,9 @@ class ComfyClient:
         )
         self._loras: tuple[float, list[dict]] | None = None  # (expires_at, items)
         self.client_id = uuid.uuid4().hex
+        # Set while the socket to ComfyUI is down, the same signal that refuses generation
+        self.disconnected = asyncio.Event()
+        self.disconnected.set()
 
     async def aclose(self) -> None:
         await self.http.aclose()
@@ -145,13 +156,46 @@ class ComfyClient:
                 "type": ref["type"],
             },
         )
-        resp = await self.http.send(request, stream=True)
+        resp = await self._while_connected(self.http.send(request, stream=True))
         try:
             resp.raise_for_status()
         except httpx.HTTPStatusError:
             await resp.aclose()
             raise
         return resp
+
+    async def check_view(self, ref: dict) -> None:
+        """Raise like stream_view when the output image cannot be served; transfer nothing."""
+        resp = await self._while_connected(
+            self.http.head(
+                "/api/view",
+                params={
+                    "filename": ref["filename"],
+                    "subfolder": ref["subfolder"],
+                    "type": ref["type"],
+                },
+            )
+        )
+        resp.raise_for_status()
+
+    async def _while_connected(self, request: Coroutine[Any, Any, T]) -> T:
+        """Refuse at once while the socket to ComfyUI is down, and give up if it drops mid-request,
+        so an image request never waits on a ComfyUI already known to be gone."""
+        if self.disconnected.is_set():
+            request.close()
+            raise httpx.ConnectError("ComfyUI is disconnected")
+        task = asyncio.ensure_future(request)
+        lost = asyncio.ensure_future(self.disconnected.wait())
+        try:
+            done, _ = await asyncio.wait(
+                (task, lost), return_when=asyncio.FIRST_COMPLETED
+            )
+        finally:
+            lost.cancel()
+            task.cancel()  # no effect once it has finished
+        if task in done:
+            return task.result()
+        raise httpx.ConnectError("ComfyUI disconnected")
 
     async def _on_message(self, on_event, raw) -> None:
         if isinstance(raw, bytes):
@@ -176,7 +220,11 @@ class ComfyClient:
     async def _run_connection(self, on_event) -> None:
         self.client_id = uuid.uuid4().hex
         async with websockets.connect(
-            _ws_url(self.base_url, self.client_id), max_size=None
+            _ws_url(self.base_url, self.client_id),
+            max_size=None,
+            ping_interval=PING_INTERVAL,
+            ping_timeout=PING_TIMEOUT,
+            close_timeout=CLOSE_TIMEOUT,
         ) as socket:
             await socket.send(
                 json.dumps(
@@ -186,30 +234,36 @@ class ComfyClient:
                     }
                 )
             )
+            self.disconnected.clear()
             await on_event("connected", {})
             async for raw in socket:
                 await self._on_message(on_event, raw)
 
     async def listen(self, on_event) -> None:
-        """Retry connection failures with backoff; propagate cancellation."""
+        """Retry connection failures with backoff; propagate cancellation.
+        Each outage starts its backoff over, from the first drop after a connection."""
         delay = RETRY_FIRST
         logged = False
         while True:
+            failure = None
             try:
                 await self._run_connection(on_event)
-                delay = RETRY_FIRST
-                logged = False
             except asyncio.CancelledError:
                 raise
             except (OSError, websockets.WebSocketException, TimeoutError) as err:
-                if not logged:
-                    logger.warning(
-                        "ComfyUI connection failed, retrying with backoff",
-                        url=self.base_url,
-                        cap_seconds=RETRY_CAP,
-                        error=repr(err),
-                    )
-                    logged = True
+                failure = err
+            if not self.disconnected.is_set():  # this attempt connected
+                delay = RETRY_FIRST
+                logged = False
+            if failure is not None and not logged:
+                logger.warning(
+                    "ComfyUI connection failed, retrying with backoff",
+                    url=self.base_url,
+                    cap_seconds=RETRY_CAP,
+                    error=repr(failure),
+                )
+                logged = True
+            self.disconnected.set()
             await on_event("disconnected", {})
             await asyncio.sleep(delay)
             delay = min(delay * 2, RETRY_CAP)

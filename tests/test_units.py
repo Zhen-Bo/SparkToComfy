@@ -1,6 +1,9 @@
 """Checks that skip HTTP: control validation and patching, the cover allowlist, workflow reload and eta."""
 
+import asyncio
 import json
+import os
+import time
 from unittest import mock
 
 import httpx
@@ -11,6 +14,7 @@ from fastapi import HTTPException
 from app.comfy import client as comfy_client
 from app.config import WorkflowCatalog, load_workflows
 from app.database import JobSubmission, now
+from app.images.jpgs import JpgStore, jpg_name
 from app.jobs import controls
 from app.jobs import eta as eta_module
 from app.jobs.eta import COLD_START_SECONDS, EtaModel
@@ -398,6 +402,55 @@ async def test_lora_listing_is_cached():
     assert calls == 1, calls
 
 
+async def test_image_request_gives_up_when_the_comfyui_socket_drops():
+    reached = asyncio.Event()
+
+    async def hang(request: httpx.Request) -> httpx.Response:
+        reached.set()
+        await asyncio.Event().wait()
+        raise AssertionError("never answered")
+
+    client = comfy_client.ComfyClient(
+        "http://comfy.test", transport=httpx.MockTransport(hang)
+    )
+    client.disconnected.clear()
+    ref = {"filename": "a.png", "subfolder": "", "type": "output"}
+    check = asyncio.create_task(client.check_view(ref))
+    await asyncio.wait_for(reached.wait(), 5)
+    client.disconnected.set()
+    # It must end with the socket, not wait for ComfyUI
+    with pytest.raises(httpx.ConnectError):
+        await asyncio.wait_for(check, 5)
+    await client.aclose()
+
+
+async def test_reconnect_backoff_starts_over_after_a_connection(monkeypatch):
+    client = comfy_client.ComfyClient("http://comfy.test")
+    outcomes = iter(["refused", "refused", "connected", "refused"])
+    sleeps = []
+
+    async def run_connection(on_event):
+        outcome = next(outcomes, None)
+        if outcome is None:
+            raise asyncio.CancelledError
+        if outcome == "connected":
+            client.disconnected.clear()
+        raise OSError(outcome)
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    async def on_event(kind, data):
+        pass
+
+    monkeypatch.setattr(client, "_run_connection", run_connection)
+    monkeypatch.setattr(comfy_client.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await client.listen(on_event)
+    await client.aclose()
+    assert sleeps == [1.0, 2.0, 1.0, 2.0], sleeps
+
+
 # --- reload ---
 
 
@@ -473,3 +526,34 @@ def test_ws_contract_covers_every_job_status():
     assert set(JOB_STATUSES) == {"queued", "running", "done", "error", "cancelled"}, (
         JOB_STATUSES
     )
+
+
+# --- display JPEGs ---
+
+
+def test_jpg_name_drops_the_top_folder_and_flattens_the_rest():
+    cases = [
+        (
+            {"subfolder": "API\\2026-12-19", "filename": "13-36-58-7-m_00001_.png"},
+            "2026-12-19-13-36-58-7-m_00001_.jpg",
+        ),
+        (
+            {"subfolder": "API_local/2026-12-19/model", "filename": "x_00001_.png"},
+            "2026-12-19-model-x_00001_.jpg",
+        ),
+        ({"subfolder": "", "filename": "x.png"}, "x.jpg"),
+    ]
+    for ref, expected in cases:
+        assert jpg_name(ref) == expected, (ref, jpg_name(ref))
+
+
+def test_sweep_deletes_only_old_jpegs(tmp_path):
+    names = ["old.jpg", "new.jpg", "old.part"]
+    for name in names:
+        (tmp_path / name).write_bytes(b"x")
+    past = time.time() - 91 * 24 * 60 * 60
+    for name in ("old.jpg", "old.part"):
+        os.utime(tmp_path / name, (past, past))
+    assert JpgStore(tmp_path).sweep(90) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["new.jpg", "old.part"]
+    assert JpgStore(tmp_path / "missing").sweep(90) == 0

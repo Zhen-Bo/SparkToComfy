@@ -113,24 +113,27 @@ export async function cancelRun() {
 
 /* Resolve a locked random seed from backend history so it can be reused.
    Leave an unlocked -1 unchanged to request a new random seed next time. */
-function writeBackSeed(entries) {
+function writeBackSeed(promptId) {
   if (!catalog.seedLocked || Number(catalog.params.seed) !== -1) return
-  const realized = Number(entries.find((h) => h.promptId === run.promptId)?.params?.seed)
+  const realized = Number(history.entries.find((h) => h.promptId === promptId)?.params?.seed)
   if (Number.isInteger(realized) && realized >= 0) catalog.params.seed = realized
 }
 
-/* Stay in transfer until the image load and history refresh settle.
-   allSettled lets either operation finish even if the other fails. */
+/* Transfer ends once the full-size JPEG has loaded. The history refresh runs alongside and the seed
+   write-back follows it, keyed by this run's id. A failed load points to the history rather than
+   offering a retry, which would generate a new image. */
 async function finish(images) {
   run.phase = 'transfer'
   const url = images[0]
-  const [img] = await Promise.allSettled([preloadImage(url), refreshHistory()])
-  if (img.status === 'fulfilled') run.currentImage = url
-  else {
-    console.error('[image] output image failed to load', img.reason)
-    run.lastOutcome = { kind: 'error', reason: errorText(img.reason?.code) }
+  const promptId = run.promptId
+  refreshHistory().then(() => writeBackSeed(promptId))
+  try {
+    await preloadImage(url)
+    run.currentImage = url
+  } catch (err) {
+    console.error('[image] output image failed to load', err)
+    run.lastOutcome = { kind: 'transfer' }
   }
-  writeBackSeed(history.entries)
   resetRun()
 }
 
