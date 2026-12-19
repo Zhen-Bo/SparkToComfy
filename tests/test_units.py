@@ -1,6 +1,8 @@
 """Checks that skip HTTP: control validation and patching, the cover allowlist, workflow reload and eta."""
 
 import json
+import os
+import time
 from unittest import mock
 
 import httpx
@@ -11,7 +13,7 @@ from fastapi import HTTPException
 from app.comfy import client as comfy_client
 from app.config import WorkflowCatalog, load_workflows
 from app.database import JobSubmission, now
-from app.images.jpgs import jpg_name
+from app.images.jpgs import JpgStore, jpg_name
 from app.jobs import controls
 from app.jobs import eta as eta_module
 from app.jobs.eta import COLD_START_SECONDS, EtaModel
@@ -493,3 +495,15 @@ def test_jpg_name_drops_the_top_folder_and_flattens_the_rest():
     ]
     for ref, expected in cases:
         assert jpg_name(ref) == expected, (ref, jpg_name(ref))
+
+
+def test_sweep_deletes_only_old_jpegs(tmp_path):
+    names = ["old.jpg", "new.jpg", "old.part"]
+    for name in names:
+        (tmp_path / name).write_bytes(b"x")
+    past = time.time() - 91 * 24 * 60 * 60
+    for name in ("old.jpg", "old.part"):
+        os.utime(tmp_path / name, (past, past))
+    assert JpgStore(tmp_path).sweep(90) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["new.jpg", "old.part"]
+    assert JpgStore(tmp_path / "missing").sweep(90) == 0

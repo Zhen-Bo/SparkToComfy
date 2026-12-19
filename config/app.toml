@@ -19,3 +19,6 @@ upscale_seconds_per_megapixel = 0.7  # upscale surcharge factor; calibrate per G
 enabled = false
 window_minutes = 60  # sliding window length
 max_generations = 20 # accepted generations per IP inside the window
+
+[images]
+jpg_cache_keep_days = 90 # display JPEGs not written for this many days are deleted; viewing one again remakes it

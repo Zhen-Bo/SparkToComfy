@@ -24,6 +24,7 @@ THUMB_EDGES = {"small": 384, "medium": 768}  # longest edge in px
 # Each conversion holds a decoded image (~75 MB at 17 MP); four at once fit the NAS.
 CONCURRENCY = 4
 THUMB_CACHE_BYTES = 64 * 1024 * 1024
+DAY_SECONDS = 24 * 60 * 60
 
 
 def jpg_name(ref: dict) -> str:
@@ -49,6 +50,16 @@ def _shrink(path: Path, edge: int) -> bytes:
         out = io.BytesIO()
         img.convert("RGB").save(out, format="JPEG", quality=THUMB_QUALITY)
     return out.getvalue()
+
+
+def _sweep(directory: Path, keep_days: int) -> int:
+    cutoff = time.time() - keep_days * DAY_SECONDS
+    removed = 0
+    for path in directory.glob("*.jpg"):
+        if path.stat().st_mtime < cutoff:
+            path.unlink(missing_ok=True)
+            removed += 1
+    return removed
 
 
 class JpgStore:
@@ -79,6 +90,12 @@ class JpgStore:
             self._thumbs.move_to_end(key)
             return data
         return await self._shared(key, lambda: self._make_thumb(key, ref, comfy))
+
+    def sweep(self, keep_days: int) -> int:
+        """Delete JPEGs not written for keep_days; returns how many went."""
+        if not self.directory.is_dir():
+            return 0
+        return _sweep(self.directory, keep_days)
 
     async def _shared(self, key, make):
         task = self._pending.get(key)
