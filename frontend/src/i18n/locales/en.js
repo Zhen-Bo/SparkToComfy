@@ -93,6 +93,7 @@ export default {
     previewAlt: 'Generation preview frame',
     done: 'Generation complete',
     failed: 'This run failed: {reason}',
+    transferFailed: 'Image transfer failed. Open it from History.',
     cancelled: 'This run was cancelled',
     retry: 'Retry',
     retryAria: 'Retry the last run with the same parameters',

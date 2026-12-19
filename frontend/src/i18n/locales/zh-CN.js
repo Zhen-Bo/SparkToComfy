@@ -93,6 +93,7 @@ export default {
     previewAlt: '生成预览帧',
     done: '生成完成',
     failed: '本次生成失败：{reason}',
+    transferFailed: '图片传输失败，请从历史记录查看',
     cancelled: '本次生成已取消',
     retry: '重试',
     retryAria: '用同一组参数重试上一次生成',

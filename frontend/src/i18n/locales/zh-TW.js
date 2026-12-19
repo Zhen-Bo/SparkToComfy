@@ -94,6 +94,7 @@ export default {
     previewAlt: '生成預覽影格',
     done: '生成完成',
     failed: '本次生成失敗：{reason}',
+    transferFailed: '圖片傳輸失敗，請從歷史紀錄查看',
     cancelled: '本次生成已取消',
     retry: '重試',
     retryAria: '用同一組參數重試上一次生成',
