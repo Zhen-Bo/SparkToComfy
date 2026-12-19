@@ -315,7 +315,7 @@ function onCancelRemove() {
     </div>
 
     <Transition name="viewer">
-      <HistoryViewer v-if="viewIndex !== null" :entries="history.entries" :start-index="viewIndex" @close="closeViewer" />
+      <HistoryViewer v-if="viewIndex !== null" :entries="history.entries" :start-index="viewIndex" deletable @close="closeViewer" />
     </Transition>
     <Transition name="chd">
       <ClearHistoryDialog v-if="removing" :count="1" single @confirm="onConfirmRemove" @cancel="onCancelRemove" />

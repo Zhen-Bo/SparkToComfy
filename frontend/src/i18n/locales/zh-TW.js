@@ -191,7 +191,6 @@ export default {
     nextTitle: '下一張（→）',
     imgAlt: '歷史圖 {n}：{width} × {height}',
     hintZoom: '滾輪 ─ 縮放',
-    hintPinch: '雙指 ─ 縮放',
     hintCopy: 'CTRL+C ─ 複製',
     close: '關閉（ESC）',
     backfill: '回填全部參數',

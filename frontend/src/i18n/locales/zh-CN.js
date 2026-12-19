@@ -190,7 +190,6 @@ export default {
     nextTitle: '下一张（→）',
     imgAlt: '历史图 {n}：{width} × {height}',
     hintZoom: '滚轮 ─ 缩放',
-    hintPinch: '双指 ─ 缩放',
     hintCopy: 'CTRL+C ─ 复制',
     close: '关闭（ESC）',
     backfill: '回填全部参数',

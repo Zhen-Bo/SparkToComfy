@@ -96,6 +96,6 @@ function onStageTap(e) {
       </div>
     </footer>
 
-    <HistoryViewer v-if="viewing" :entries="history.entries" :start-index="0" @close="closeViewer" />
+    <HistoryViewer v-if="viewing" :entries="history.entries" :start-index="0" deletable @close="closeViewer" />
   </div>
 </template>

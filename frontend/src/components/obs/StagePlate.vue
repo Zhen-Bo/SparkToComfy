@@ -275,6 +275,7 @@ watch(
         v-if="viewing"
         :entries="viewing.inHistory ? history.entries : viewing.entries"
         :start-index="viewing.index"
+        :deletable="viewing.inHistory"
         @close="closeResult"
       />
     </Transition>
