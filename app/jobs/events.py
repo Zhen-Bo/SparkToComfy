@@ -30,6 +30,7 @@ class JobEvents:
         self.ctx = ctx
         self.queue = queue
         self._pass = asyncio.Lock()
+        self._deliveries: set[asyncio.Task] = set()
 
     def _claim(self, pid: str) -> Job | None:
         """Grant one caller ownership of the history write and terminal message."""
@@ -55,11 +56,29 @@ class JobEvents:
         logger.info("job done", prompt_id=pid, seconds=round(seconds, 1))
         images = collect_images(hist or {})
         await self.ctx.db.insert_finished(job.submission, "done", images=images)
-        await self.ctx.hub.send_to_session(
-            job.submission.session_id,
-            ws_schemas.JobDoneMessage(images=image_urls(pid, images)),
+        # Not awaited here: this runs on ComfyUI's event reader, and the next job's events must not wait.
+        task = asyncio.create_task(
+            self._deliver(job.submission.session_id, pid, images)
         )
+        self._deliveries.add(task)
+        task.add_done_callback(self._deliveries.discard)
         await self.refresh_positions()
+
+    async def _deliver(self, session_id: str, pid: str, images: list[dict]) -> None:
+        """Make the display JPEGs before reporting done, so the browser fetches the light copy.
+        A failed conversion still reports done; the image request tries the conversion again."""
+        comfy = self.ctx.comfy
+        results = await asyncio.gather(
+            *(self.ctx.jpgs.full(ref, comfy) for ref in images), return_exceptions=True
+        )
+        for result in results:
+            if isinstance(result, Exception):
+                logger.warning(
+                    "jpg conversion failed", prompt_id=pid, error=repr(result)
+                )
+        await self.ctx.hub.send_to_session(
+            session_id, ws_schemas.JobDoneMessage(images=image_urls(pid, images))
+        )
 
     async def cancelled(self, pid: str) -> None:
         job = self._claim(pid)
