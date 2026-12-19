@@ -18,7 +18,7 @@ onMounted(initStudio)
     <Transition name="toast">
       <div
         v-if="toast.notice"
-        class="obs-panel fixed inset-x-0 top-7 z-[300] mx-auto flex w-fit max-w-[min(92vw,600px)] items-center gap-2 py-2 pl-4 font-mono text-[11px] tracking-[.12em] shadow-[0_4px_16px_hsl(var(--dome)/.5)]"
+        class="obs-panel fixed inset-x-0 top-[76px] z-[300] mx-auto flex w-fit max-w-[min(92vw,600px)] items-center gap-2 py-2 pl-4 font-mono text-[11px] tracking-[.12em] shadow-[0_4px_16px_hsl(var(--dome)/.5)]"
         :class="toast.sticky
           ? 'border border-destructive/70 pr-1.5 text-destructive'
           : ['border border-amber/50 text-amber-bright', toast.action ? 'pr-1.5' : 'pr-4']"
