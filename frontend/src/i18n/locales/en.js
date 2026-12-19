@@ -197,6 +197,8 @@ export default {
     download: 'Download image',
     loading: 'Loading',
     loadFailed: "Couldn't load the image. Try again later, or download it.",
+    pngMissing: 'Original PNG is missing; downloading the JPG instead.',
+    comfyOffline: 'ComfyUI is offline; downloading the JPG instead.',
   },
   notify: {
     generateFailed: 'Generation failed: {reason}',

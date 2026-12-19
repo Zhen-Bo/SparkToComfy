@@ -198,6 +198,8 @@ export default {
     download: '下載圖片',
     loading: '載入中',
     loadFailed: '圖片取得失敗，請稍後再重試或是直接下載',
+    pngMissing: '原始 PNG 已遺失，改下載 JPG',
+    comfyOffline: 'ComfyUI 離線中，改下載 JPG',
   },
   notify: {
     generateFailed: '生成失敗：{reason}',

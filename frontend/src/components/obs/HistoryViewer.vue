@@ -6,8 +6,9 @@ import { hoverCapable } from '@/lib/pointer'
 import { PAN_STEP, ZOOM_FACTOR, useZoomPan } from '@/lib/useZoomPan'
 import { useI18n } from 'vue-i18n'
 import { sizeOf } from '@/stores/catalog'
+import { connection } from '@/stores/connection'
 import { restoreFromHistory, timeOf } from '@/stores/history'
-import { notifyError } from '@/stores/notify'
+import { notify, notifyError } from '@/stores/notify'
 import { locked } from '@/stores/run'
 import { sized } from '@/lib/imageUrl'
 import { PhX, PhArrowSquareIn, PhCaretLeft, PhCaretRight, PhImageBroken, PhArrowsOutSimple, PhDownloadSimple } from '@phosphor-icons/vue'
@@ -46,6 +47,38 @@ function onImgLoad(e) {
   if (reservedWrongRatio) fitToStage()
 }
 
+/* The download saves the PNG when ComfyUI can serve it, otherwise the JPEG kept by this service, with a
+   note saying why. It is off only when neither file can be had, whether or not the image displayed. */
+const downloadOff = ref(false)
+const headStatus = (url) => fetch(url, { method: 'HEAD' }).then((r) => r.status, () => 0)
+async function pickDownload(url) {
+  const png = await headStatus(sized(url, 'orig'))
+  if (png === 200) return { url: sized(url, 'orig') }
+  if ((await headStatus(url)) === 200) return { url, note: png === 404 ? 'viewer.pngMissing' : 'viewer.comfyOffline' }
+  return null
+}
+async function checkDownload() {
+  const url = src.value
+  const pick = await pickDownload(url)
+  if (url === src.value) downloadOff.value = !pick
+}
+async function download() {
+  const url = src.value
+  if (!url || downloadOff.value) return
+  const pick = await pickDownload(url)
+  if (!pick) {
+    if (url === src.value) downloadOff.value = true
+    return
+  }
+  if (pick.note) notify(t(pick.note))
+  const a = document.createElement('a')
+  a.href = pick.url
+  a.download = '' // the file name comes from the response's Content-Disposition
+  a.click()
+}
+// A file that could not be had while ComfyUI was offline may be back with it
+watch(() => connection.comfyOnline, (online) => { if (online && downloadOff.value) checkDownload() })
+
 /* The full-size JPEG loads over its blurred medium thumbnail; the loader appears only once that takes a while.
    History records can outlive files deleted from ComfyUI; a placeholder stands in for a missing image. */
 const LOADER_DELAY_MS = 300
@@ -62,6 +95,7 @@ watch(src, () => {
   loaded.value = false
   slow.value = false
   thumbFailed.value = false
+  downloadOff.value = false
   clearTimeout(slowTimer)
   slowTimer = setTimeout(() => { slow.value = true }, LOADER_DELAY_MS)
 }, { immediate: true })
@@ -76,6 +110,7 @@ function onImgError(e) {
   if (e.target.getAttribute('src') !== src.value) return
   failed.value = true
   notifyError(t('viewer.loadFailed'))
+  checkDownload()
 }
 
 // The fit reads the real sizes of the corner controls and the phone strip; labels and scrollbars change them
@@ -279,15 +314,15 @@ function backfill() {
           @click="backfill"
         ><PhArrowSquareIn class="h-[18px] w-[18px]" aria-hidden="true" />{{ t('viewer.backfillLabel') }}</button>
         <!-- Stays in place when the image fails, so the bar does not reflow -->
-        <a
-          :href="showImage ? src : undefined"
-          download
+        <button
+          type="button"
           :title="t('viewer.download')"
           :aria-label="t('viewer.download')"
-          :aria-disabled="!showImage || undefined"
+          :aria-disabled="!src || downloadOff || undefined"
           class="obs-tr flex h-11 w-11 items-center justify-center rounded-sm bg-[hsl(var(--edgeline))] text-foreground active:scale-95"
-          :class="showImage ? 'hover:shadow-[inset_0_0_0_999px_hsl(var(--foreground)/.12)]' : 'pointer-events-none opacity-40'"
-        ><PhDownloadSimple class="h-[18px] w-[18px]" aria-hidden="true" /></a>
+          :class="!src || downloadOff ? 'pointer-events-none opacity-40' : 'hover:shadow-[inset_0_0_0_999px_hsl(var(--foreground)/.12)]'"
+          @click="download"
+        ><PhDownloadSimple class="h-[18px] w-[18px]" aria-hidden="true" /></button>
         <span class="mx-1.5 h-6 w-px bg-hairline" aria-hidden="true" />
         <button
           ref="closeBtn"

@@ -197,6 +197,8 @@ export default {
     download: '下载图片',
     loading: '加载中',
     loadFailed: '图片获取失败，请稍后重试或直接下载',
+    pngMissing: '原始 PNG 已丢失，改为下载 JPG',
+    comfyOffline: 'ComfyUI 离线中，改为下载 JPG',
   },
   notify: {
     generateFailed: '生成失败：{reason}',
