@@ -424,6 +424,33 @@ async def test_image_request_gives_up_when_the_comfyui_socket_drops():
     await client.aclose()
 
 
+async def test_reconnect_backoff_starts_over_after_a_connection(monkeypatch):
+    client = comfy_client.ComfyClient("http://comfy.test")
+    outcomes = iter(["refused", "refused", "connected", "refused"])
+    sleeps = []
+
+    async def run_connection(on_event):
+        outcome = next(outcomes, None)
+        if outcome is None:
+            raise asyncio.CancelledError
+        if outcome == "connected":
+            client.disconnected.clear()
+        raise OSError(outcome)
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+
+    async def on_event(kind, data):
+        pass
+
+    monkeypatch.setattr(client, "_run_connection", run_connection)
+    monkeypatch.setattr(comfy_client.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await client.listen(on_event)
+    await client.aclose()
+    assert sleeps == [1.0, 2.0, 1.0, 2.0], sleeps
+
+
 # --- reload ---
 
 

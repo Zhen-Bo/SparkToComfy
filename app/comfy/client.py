@@ -240,25 +240,29 @@ class ComfyClient:
                 await self._on_message(on_event, raw)
 
     async def listen(self, on_event) -> None:
-        """Retry connection failures with backoff; propagate cancellation."""
+        """Retry connection failures with backoff; propagate cancellation.
+        Each outage starts its backoff over, from the first drop after a connection."""
         delay = RETRY_FIRST
         logged = False
         while True:
+            failure = None
             try:
                 await self._run_connection(on_event)
-                delay = RETRY_FIRST
-                logged = False
             except asyncio.CancelledError:
                 raise
             except (OSError, websockets.WebSocketException, TimeoutError) as err:
-                if not logged:
-                    logger.warning(
-                        "ComfyUI connection failed, retrying with backoff",
-                        url=self.base_url,
-                        cap_seconds=RETRY_CAP,
-                        error=repr(err),
-                    )
-                    logged = True
+                failure = err
+            if not self.disconnected.is_set():  # this attempt connected
+                delay = RETRY_FIRST
+                logged = False
+            if failure is not None and not logged:
+                logger.warning(
+                    "ComfyUI connection failed, retrying with backoff",
+                    url=self.base_url,
+                    cap_seconds=RETRY_CAP,
+                    error=repr(failure),
+                )
+                logged = True
             self.disconnected.set()
             await on_event("disconnected", {})
             await asyncio.sleep(delay)
