@@ -190,7 +190,6 @@ export default {
     nextTitle: 'Next (→)',
     imgAlt: 'History image {n}: {width} × {height}',
     hintZoom: 'Wheel ─ Zoom',
-    hintPinch: 'Pinch ─ Zoom',
     hintCopy: 'CTRL+C ─ Copy',
     close: 'Close (ESC)',
     backfill: 'Restore all parameters',

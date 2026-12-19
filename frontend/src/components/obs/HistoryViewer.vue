@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useModalLayer } from '@/lib/useModalLayer'
 import { useCopyImage } from '@/lib/useCopyImage'
 import { hoverCapable } from '@/lib/pointer'
@@ -7,20 +7,23 @@ import { PAN_STEP, ZOOM_FACTOR, useZoomPan } from '@/lib/useZoomPan'
 import { useI18n } from 'vue-i18n'
 import { sizeOf } from '@/stores/catalog'
 import { connection } from '@/stores/connection'
-import { restoreFromHistory, timeOf } from '@/stores/history'
+import { deleteHistoryEntry, restoreFromHistory, timeOf } from '@/stores/history'
 import { notify, notifyError } from '@/stores/notify'
 import { locked } from '@/stores/run'
 import { sized } from '@/lib/imageUrl'
-import { PhX, PhArrowSquareIn, PhCaretLeft, PhCaretRight, PhImageBroken, PhArrowsOutSimple, PhDownloadSimple } from '@phosphor-icons/vue'
+import { PhX, PhArrowSquareIn, PhCaretLeft, PhCaretRight, PhImageBroken, PhArrowsOutSimple, PhDownloadSimple, PhTrash } from '@phosphor-icons/vue'
 import ViewerDock from '@/components/obs/ViewerDock.vue'
 import ViewerLoader from '@/components/obs/ViewerLoader.vue'
 import HistoryThumb from '@/components/obs/HistoryThumb.vue'
+import ClearHistoryDialog from '@/components/obs/ClearHistoryDialog.vue'
 
 const { t } = useI18n()
 
 const props = defineProps({
   entries: { type: Array, required: true },
   startIndex: { type: Number, default: 0 },
+  // The entries are this session's history, so the phone layout offers deleting the shown one
+  deletable: { type: Boolean, default: false },
 })
 const emit = defineEmits(['close'])
 
@@ -115,13 +118,14 @@ function onImgError(e) {
 
 // The fit reads the real sizes of the corner controls and the phone strip; labels and scrollbars change them
 const hintEl = ref(null)
+const delBtn = ref(null)
 const barEl = ref(null)
 const stripPanel = ref(null)
 const topClear = ref(0)
 const bottomBar = ref(145)
 const CORNER_GAP = 20 + 8 // the controls' 20px edge offset plus 8px breathing room
 const sizes = new ResizeObserver(() => {
-  topClear.value = Math.max(hintEl.value?.offsetWidth ?? 0, barEl.value?.offsetWidth ?? 0) + CORNER_GAP
+  topClear.value = Math.max(hintEl.value?.offsetWidth ?? 0, delBtn.value?.offsetWidth ?? 0, barEl.value?.offsetWidth ?? 0) + CORNER_GAP
   if (stripPanel.value?.offsetHeight) bottomBar.value = stripPanel.value.offsetHeight
 })
 
@@ -214,7 +218,8 @@ function onStageClick(e) {
 function cycleFocus(e) {
   const root = viewerRoot.value
   if (!root) return
-  const els = root.querySelectorAll('button:not([disabled]), a[href], [tabindex="0"]')
+  // Leave out controls the current layout hides, such as the phone-only delete button and strip
+  const els = [...root.querySelectorAll('button:not([disabled]), a[href], [tabindex="0"]')].filter((el) => el.getClientRects().length)
   if (!els.length) return
   const first = els[0]
   const last = els[els.length - 1]
@@ -246,6 +251,7 @@ const KEYS = {
 }
 
 function onKeydown(e) {
+  if (confirmingDelete.value) return // the dialog owns the keys, so Escape closes only the dialog
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
     e.preventDefault()
     return copyImage()
@@ -259,7 +265,7 @@ function onKeydown(e) {
 
 useModalLayer(closeBtn)
 onMounted(() => {
-  for (const el of [hintEl.value, barEl.value, stripPanel.value]) if (el) sizes.observe(el)
+  for (const el of [hintEl.value, delBtn.value, barEl.value, stripPanel.value]) if (el) sizes.observe(el)
   fitToStage()
   document.addEventListener('keydown', onKeydown)
 })
@@ -269,6 +275,35 @@ onUnmounted(() => {
   clearTimeout(slowTimer)
   document.removeEventListener('keydown', onKeydown)
 })
+
+/* Delete on the phone, where there is no history rail. The next image takes the deleted one's place,
+   wrapping like Next; deleting the last one closes the viewer. */
+const confirmingDelete = ref(false)
+watch(
+  () => props.entries.length,
+  (n) => { if (idx.value >= n) idx.value = 0 },
+  { flush: 'sync' }, // before this update renders an index past the end
+)
+async function onConfirmDelete() {
+  confirmingDelete.value = false
+  const { promptId } = entry.value
+  // Close before the last image goes: an empty list leaves the viewer nothing to render
+  if (props.entries.length === 1) {
+    emit('close')
+    return deleteHistoryEntry(promptId)
+  }
+  slideDir.value = 1
+  const ok = await deleteHistoryEntry(promptId)
+  if (ok) {
+    natural.value = null
+    fitToStage()
+  }
+  nextTick(() => delBtn.value?.focus())
+}
+function onCancelDelete() {
+  confirmingDelete.value = false
+  nextTick(() => delBtn.value?.focus())
+}
 
 // aria-disabled preserves focus but does not block clicks, so guard the action explicitly.
 function backfill() {
@@ -295,13 +330,23 @@ function backfill() {
 
       <div class="sr-only" aria-live="polite">{{ t('viewer.counter', { n: idx + 1, total: entries.length }) }}</div>
 
-      <!-- On narrow phones the hint would collide with the actions; pinch zoom is native there anyway -->
-      <div ref="hintEl" class="obs-ghost pointer-events-auto absolute left-5 top-5 z-20 flex border border-hairline max-[439px]:hidden">
+      <!-- Desktop only: the wheel and Ctrl+C have no phone equivalent, and the phone puts delete in this corner -->
+      <div ref="hintEl" class="obs-ghost pointer-events-auto absolute left-5 top-5 z-20 flex border border-hairline max-[959px]:hidden">
         <div class="flex flex-none flex-wrap gap-x-4 gap-y-1 px-4 py-2.5 font-mono text-[12px] leading-[1.7] text-foreground">
-          <span class="flex items-center gap-1 whitespace-nowrap"><PhArrowsOutSimple class="h-3.5 w-3.5" aria-hidden="true" /><span class="max-[959px]:hidden">{{ t('viewer.hintZoom') }}</span><span class="min-[960px]:hidden">{{ t('viewer.hintPinch') }}</span></span>
-          <span class="whitespace-nowrap max-[959px]:hidden">{{ t('viewer.hintCopy') }}</span>
+          <span class="flex items-center gap-1 whitespace-nowrap"><PhArrowsOutSimple class="h-3.5 w-3.5" aria-hidden="true" />{{ t('viewer.hintZoom') }}</span>
+          <span class="whitespace-nowrap">{{ t('viewer.hintCopy') }}</span>
         </div>
       </div>
+      <!-- The download chip's shape in the destructive colour, so the danger shows before the tap -->
+      <button
+        v-if="deletable"
+        ref="delBtn"
+        type="button"
+        :title="t('history.remove.title')"
+        :aria-label="t('history.remove.title')"
+        class="viewer-del absolute left-5 top-5 z-20 grid h-11 w-11 place-items-center rounded-[2px] border border-destructive/[.55] bg-destructive/[.14] text-destructive min-[960px]:hidden"
+        @click="confirmingDelete = true"
+      ><PhTrash class="h-[18px] w-[18px]" aria-hidden="true" /></button>
 
       <!-- The image fit reserves this bar's height (TOP_BAR in useZoomPan.js). Close stands apart so a mis-tap never restores. -->
       <div ref="barEl" class="absolute right-5 top-5 z-20 flex items-center gap-2">
@@ -345,7 +390,7 @@ function backfill() {
       >
         <!-- Remount at the fitted size so switching images does not animate the zoom reset. -->
         <Transition :name="slideDir > 0 ? 'swap-next' : 'swap-prev'" mode="out-in">
-          <div :key="idx" class="swap-item">
+          <div :key="entry.promptId" class="swap-item">
             <div
               class="obs-corners relative select-none"
               :style="{
@@ -429,6 +474,10 @@ function backfill() {
         </div>
       </div>
 
+      <Transition name="chd">
+        <ClearHistoryDialog v-if="confirmingDelete" :count="1" single @confirm="onConfirmDelete" @cancel="onCancelDelete" />
+      </Transition>
+
       <ViewerDock
         :index="idx"
         :total="entries.length"
@@ -475,6 +524,9 @@ function backfill() {
 .vl-leave-active { transition: opacity 120ms ease-out; }
 .vl-enter-from,
 .vl-leave-to { opacity: 0; }
+
+.viewer-del { transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.viewer-del:active { transform: scale(.95); }
 
 /* Fade rather than toggle, so the arrow eases in as the pointer reaches its side. */
 .stage-nav { opacity: 0; transition: opacity .16s var(--ease-fluid), color .2s var(--ease-fluid), background-color .2s var(--ease-fluid), transform .2s var(--ease-fluid); }
