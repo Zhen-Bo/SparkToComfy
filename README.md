@@ -77,7 +77,8 @@ flowchart LR
 | `GET` | `/v1/jobs/{promptId}` | Where a job stands: queued, running, done or error |
 | `GET` | `/v1/history` | This session's records, capped at 50 |
 | `DELETE` | `/v1/history` | Delete every record belonging to this session, soft-deleted |
-| `GET` | `/v1/images/{promptId}` | An output image; the backend proxies ComfyUI's `/view` API straight through |
+| `GET` | `/v1/images/{promptId}` | An output image: by default a full-size JPEG made by the backend, `size=small` or `size=medium` for a thumbnail, `size=orig` for the original PNG from ComfyUI |
+| `HEAD` | `/v1/images/{promptId}` | Whether that image size can be served |
 | `GET` | `/v1/lora/cover` | LoRA cover art, fetched through Lora Manager |
 | `WS` | `/v1/ws` | Real-time communication with the frontend |
 
@@ -153,6 +154,7 @@ SERVER__DOCS=true uv run uvicorn app.main:app --reload
 | `rate_limit.enabled` | `false` | Whether rate limiting is on |
 | `rate_limit.window_minutes` | `60` | Rate limit window length |
 | `rate_limit.max_generations` | `20` | Generations per IP inside the window |
+| `images.jpg_cache_keep_days` | `90` | Once a day, deletes the JPEGs made more than this many days ago |
 
 **Environment variables win over the TOML file.** The name is the section and the field joined by two underscores, upper case:
 
