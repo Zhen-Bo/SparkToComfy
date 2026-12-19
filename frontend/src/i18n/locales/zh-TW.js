@@ -157,6 +157,7 @@ export default {
     },
   },
   history: {
+    thumbFailed: '縮略圖無法取得',
     title: '歷史紀錄',
     fullTip: '已達上限 {limit} 張・會停止保留新紀錄',
     countTip: '顯示 {count} 張・上限 {limit} 張',

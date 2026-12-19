@@ -10,6 +10,7 @@ import { restoreFromHistory, timeOf } from '@/stores/history'
 import { locked } from '@/stores/run'
 import { PhX, PhArrowSquareIn, PhCaretLeft, PhCaretRight, PhImageBroken, PhArrowsOutSimple, PhDownloadSimple } from '@phosphor-icons/vue'
 import ViewerDock from '@/components/obs/ViewerDock.vue'
+import HistoryThumb from '@/components/obs/HistoryThumb.vue'
 
 const { t } = useI18n()
 
@@ -345,10 +346,7 @@ function backfill() {
             :aria-current="i === idx || undefined"
             @click="goTo(i)"
           >
-            <div v-if="e.images?.[0]" class="relative h-full w-full overflow-hidden border border-hairline bg-plate-bg">
-              <img :src="e.images[0]" class="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover blur-[16px] brightness-[.45] saturate-[.8]" alt="" aria-hidden="true" loading="lazy" decoding="async" />
-              <img :src="e.images[0]" class="relative h-full w-full object-contain" loading="lazy" decoding="async" alt="" />
-            </div>
+            <HistoryThumb :url="e.images?.[0] ?? null" :px="128" class="h-full w-full" />
           </button>
         </div>
       </div>

@@ -156,6 +156,7 @@ export default {
     },
   },
   history: {
+    thumbFailed: 'Thumbnail unavailable',
     title: 'History',
     fullTip: 'Limit of {limit} reached ・ New entries will no longer be kept',
     countTip: 'Showing {count} ・ Limit {limit}',

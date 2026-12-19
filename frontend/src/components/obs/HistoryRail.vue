@@ -5,6 +5,8 @@ import { clearHistory, deleteHistoryEntry, history, timeOf } from '@/stores/hist
 import { cn } from '@/lib/utils'
 import { PhCaretDoubleRight, PhTrash, PhClockCounterClockwise } from '@phosphor-icons/vue'
 import HistoryViewer from '@/components/obs/HistoryViewer.vue'
+import HistoryThumb from '@/components/obs/HistoryThumb.vue'
+import { thumbUrl } from '@/lib/imageUrl'
 import ClearHistoryDialog from '@/components/obs/ClearHistoryDialog.vue'
 
 const { t } = useI18n()
@@ -55,7 +57,8 @@ watch(
     if (!closed.value || !id || prev === undefined) return
     unread.value += 1
     if (REDUCE.matches) return
-    dropping.value = history.entries[0]?.images?.[0] || ''
+    const url = history.entries[0]?.images?.[0]
+    dropping.value = url ? thumbUrl(url, 32) : ''
     clearTimeout(dropTimer)
     dropTimer = setTimeout(() => { dropping.value = '' }, 900)
   },
@@ -109,6 +112,8 @@ const readWidth = () => {
 const railWidth = ref(clampWidth(readWidth()))
 const TWO_COLUMNS_AT = RAIL_MIN * 1.5 // 396px
 const columns = computed(() => (railWidth.value >= TWO_COLUMNS_AT ? 2 : 1))
+// A card's image width: the rail less its 12px padding, the 8px gap between columns and each card's 4px frame
+const thumbPx = computed(() => (railWidth.value - 24 - (columns.value - 1) * 8) / columns.value - 8)
 const resizing = ref(false)
 function saveWidth() {
   try { localStorage.setItem(WIDTH_KEY, String(railWidth.value)) } catch { /* storage blocked: width lasts this visit */ }
@@ -280,24 +285,7 @@ function onCancelRemove() {
             :aria-label="t('history.viewAt', { n: i + 1, total: history.entries.length, time: timeOf(entry.finishedAt) })"
             @click="openViewer(i, $event)"
           >
-            <!-- These URLs serve full-size images, so defer offscreen loads. -->
-            <div class="relative aspect-square w-full overflow-hidden border border-hairline bg-plate-bg">
-              <img
-                :src="entry.images[0]"
-                loading="lazy"
-                decoding="async"
-                alt=""
-                aria-hidden="true"
-                class="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover blur-[16px] brightness-[.45] saturate-[.8]"
-              />
-              <img
-                :src="entry.images[0]"
-                class="relative h-full w-full object-contain"
-                loading="lazy"
-                decoding="async"
-                alt=""
-              />
-            </div>
+            <HistoryThumb :url="entry.images?.[0] ?? null" :px="thumbPx" class="aspect-square w-full" />
           </button>
           <!-- A sibling, not a child: a button cannot hold another button. Revealed on hover or focus, always shown without hover. -->
           <button

@@ -156,6 +156,7 @@ export default {
     },
   },
   history: {
+    thumbFailed: '缩略图无法获取',
     title: '历史纪录',
     fullTip: '已达上限 {limit} 张・会停止保留新纪录',
     countTip: '显示 {count} 张・上限 {limit} 张',
