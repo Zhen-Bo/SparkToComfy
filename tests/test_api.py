@@ -297,8 +297,10 @@ async def _done_job(rt, example_values) -> str:
 
 @pytest.fixture
 async def comfy_view(rt, monkeypatch):
-    """ComfyUI's /api/view serving out.png; flip state to remove the file or take ComfyUI down."""
+    """ComfyUI's /api/view serving out.png, with its socket connected; flip state to remove the
+    file or make the request fail."""
     state = {"png": _png(), "gets": 0, "down": False}
+    rt.comfy.disconnected.clear()
 
     async def view(request):
         if state["down"]:
@@ -440,6 +442,25 @@ async def test_image_head_reports_what_can_be_served(
 
     comfy_view["down"] = True
     assert (await head("orig"), await head("large")) == (502, 200)
+
+
+async def test_image_requests_never_reach_a_disconnected_comfyui(
+    client, rt, example_values, comfy_view
+):
+    pid = await _done_job(rt, example_values)
+    assert (await client.get(f"/v1/images/{pid}")).status_code == 200
+    rt.comfy.disconnected.set()
+    comfy_view["png"] = None  # reaching ComfyUI would answer 404, not 502
+    orig = {"size": "orig"}
+    statuses = (
+        (await client.head(f"/v1/images/{pid}", params=orig)).status_code,
+        (await client.get(f"/v1/images/{pid}", params=orig)).status_code,
+        (await client.get(f"/v1/images/{pid}")).status_code,
+    )
+    assert statuses == (502, 502, 200), "a JPEG on disk must still be served"
+    (rt.jpgs.directory / "2026-12-19-out.jpg").unlink()
+    resp = await client.get(f"/v1/images/{pid}")
+    assert resp.status_code == 502, resp.status_code
 
 
 # --- cancel ---

@@ -774,6 +774,7 @@ async def test_done_is_reported_once_the_jpeg_is_ready(rt, monkeypatch):
     rt.hub.add_connection(LOST_SESSION, conn)
     pid = "jpg-done-" + uuid.uuid4().hex
     _in_flight(rt, pid)
+    rt.comfy.disconnected.clear()  # ComfyUI reports a finished job over its socket
     ref = {"filename": "a.png", "subfolder": "API/2026-12-19", "type": "output"}
     hist = {"outputs": {"9": {"images": [ref]}}, "status": {"status_str": "success"}}
     async with httpx.AsyncClient(

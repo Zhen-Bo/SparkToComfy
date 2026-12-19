@@ -5,6 +5,8 @@ import json
 import struct
 import time
 import uuid
+from collections.abc import Coroutine
+from typing import Any, TypeVar
 from urllib.parse import quote, urlparse
 
 import httpx
@@ -14,6 +16,7 @@ import websockets
 from app.comfy.config import SETTINGS
 
 logger = structlog.stdlib.get_logger(__name__)
+T = TypeVar("T")
 
 COMFY_URL = SETTINGS.url.rstrip("/")
 TIMEOUT = 30.0
@@ -78,6 +81,9 @@ class ComfyClient:
         )
         self._loras: tuple[float, list[dict]] | None = None  # (expires_at, items)
         self.client_id = uuid.uuid4().hex
+        # Set while the socket to ComfyUI is down, the same signal that refuses generation
+        self.disconnected = asyncio.Event()
+        self.disconnected.set()
 
     async def aclose(self) -> None:
         await self.http.aclose()
@@ -145,7 +151,7 @@ class ComfyClient:
                 "type": ref["type"],
             },
         )
-        resp = await self.http.send(request, stream=True)
+        resp = await self._while_connected(self.http.send(request, stream=True))
         try:
             resp.raise_for_status()
         except httpx.HTTPStatusError:
@@ -155,15 +161,36 @@ class ComfyClient:
 
     async def check_view(self, ref: dict) -> None:
         """Raise like stream_view when the output image cannot be served; transfer nothing."""
-        resp = await self.http.head(
-            "/api/view",
-            params={
-                "filename": ref["filename"],
-                "subfolder": ref["subfolder"],
-                "type": ref["type"],
-            },
+        resp = await self._while_connected(
+            self.http.head(
+                "/api/view",
+                params={
+                    "filename": ref["filename"],
+                    "subfolder": ref["subfolder"],
+                    "type": ref["type"],
+                },
+            )
         )
         resp.raise_for_status()
+
+    async def _while_connected(self, request: Coroutine[Any, Any, T]) -> T:
+        """Refuse at once while the socket to ComfyUI is down, and give up if it drops mid-request,
+        so an image request never waits on a ComfyUI already known to be gone."""
+        if self.disconnected.is_set():
+            request.close()
+            raise httpx.ConnectError("ComfyUI is disconnected")
+        task = asyncio.ensure_future(request)
+        lost = asyncio.ensure_future(self.disconnected.wait())
+        try:
+            done, _ = await asyncio.wait(
+                (task, lost), return_when=asyncio.FIRST_COMPLETED
+            )
+        finally:
+            lost.cancel()
+            task.cancel()  # no effect once it has finished
+        if task in done:
+            return task.result()
+        raise httpx.ConnectError("ComfyUI disconnected")
 
     async def _on_message(self, on_event, raw) -> None:
         if isinstance(raw, bytes):
@@ -198,6 +225,7 @@ class ComfyClient:
                     }
                 )
             )
+            self.disconnected.clear()
             await on_event("connected", {})
             async for raw in socket:
                 await self._on_message(on_event, raw)
@@ -222,6 +250,7 @@ class ComfyClient:
                         error=repr(err),
                     )
                     logged = True
+            self.disconnected.set()
             await on_event("disconnected", {})
             await asyncio.sleep(delay)
             delay = min(delay * 2, RETRY_CAP)

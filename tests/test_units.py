@@ -1,5 +1,6 @@
 """Checks that skip HTTP: control validation and patching, the cover allowlist, workflow reload and eta."""
 
+import asyncio
 import json
 import os
 import time
@@ -399,6 +400,28 @@ async def test_lora_listing_is_cached():
     )
     assert await client.list_loras() == await client.list_loras()
     assert calls == 1, calls
+
+
+async def test_image_request_gives_up_when_the_comfyui_socket_drops():
+    reached = asyncio.Event()
+
+    async def hang(request: httpx.Request) -> httpx.Response:
+        reached.set()
+        await asyncio.Event().wait()
+        raise AssertionError("never answered")
+
+    client = comfy_client.ComfyClient(
+        "http://comfy.test", transport=httpx.MockTransport(hang)
+    )
+    client.disconnected.clear()
+    ref = {"filename": "a.png", "subfolder": "", "type": "output"}
+    check = asyncio.create_task(client.check_view(ref))
+    await asyncio.wait_for(reached.wait(), 5)
+    client.disconnected.set()
+    # It must end with the socket, not wait for ComfyUI
+    with pytest.raises(httpx.ConnectError):
+        await asyncio.wait_for(check, 5)
+    await client.aclose()
 
 
 # --- reload ---
