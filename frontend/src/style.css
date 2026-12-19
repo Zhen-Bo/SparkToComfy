@@ -3,7 +3,6 @@
 @tailwind utilities;
 
 @layer base {
-  /* --amber is the accent slot in every theme, regardless of its actual hue. */
   :root {
     --dome: 30 14% 5%;
     --plate: 30 12% 12%;
@@ -47,54 +46,11 @@
     --radius: 6px;
   }
 
-  [data-theme='emerald'] {
-    --dome: 210 14% 5%; --plate: 210 12% 12%; --elevated: 208 11% 17%; --inset: 212 14% 8%;
-    --hairline: 210 8% 22%; --edgeline: 208 9% 31%; --control: 210 8% 47%;
-    --amber: 158 51% 48%; --amber-bright: 155 57% 64%; --amber-dim: 156 50% 24%;
-    --plate-bg: 210 18% 7%; --ink-faint: 160 5% 57%; --glow: 158 51% 48%;
-    --foreground: 165 12% 94%; --muted-foreground: 160 8% 69%; --primary-foreground: 148 55% 6%;
-    --destructive: 8 75% 62%;
-  }
-
-  [data-theme='safelight'] {
-    --dome: 12 18% 4%; --plate: 12 15% 12%; --elevated: 12 13% 17%; --inset: 10 18% 8%;
-    --hairline: 11 12% 21%; --edgeline: 12 14% 30%; --control: 11 12% 47%;
-    --amber: 8 70% 59%; --amber-bright: 9 80% 71%; --amber-dim: 6 49% 32%;
-    --plate-bg: 9 28% 6%; --ink-faint: 20 13% 56%; --glow: 8 70% 59%;
-    --foreground: 19 42% 93%; --muted-foreground: 19 22% 71%; --primary-foreground: 8 58% 7%;
-    --destructive: 8 75% 62%;
-  }
-
-  [data-theme='daylight'] {
-    /* The accent is also readout text; preserve its contrast against --dome. */
-    --dome: 32 68% 95%; --plate: 30 100% 98%; --elevated: 0 0% 100%; --inset: 33 45% 91%;
-    --hairline: 33 25% 81%; --edgeline: 33 17% 68%; --control: 34 10% 50%;
-    --amber: 10 76% 43%; --amber-bright: 10 66% 36%; --amber-dim: 11 73% 80%;
-    --plate-bg: 32 55% 92%; --ink-faint: 30 9% 42%; --glow: 10 76% 43%;
-    --overlay: 32 30% 26%;
-    --stars-opacity: 0;
-    --inset-shadow: inset 0 1px 3px hsl(33 20% 20% / .09);
-    --foreground: 33 16% 11%; --muted-foreground: 30 11% 33%; --primary-foreground: 30 100% 98%;
-    --destructive: 358 65% 42%;
-  }
-
-  [data-theme='ops'] {
-    --dome: 220 26% 4%; --plate: 219 22% 12%; --elevated: 218 18% 17%; --inset: 221 24% 8%;
-    --hairline: 217 14% 22%; --edgeline: 216 13% 31%; --control: 217 14% 47%;
-    --amber: 22 76% 52%; --amber-bright: 23 88% 65%; --amber-dim: 23 60% 30%;
-    --plate-bg: 215 43% 6%; --ink-faint: 216 17% 57%; --glow: 22 76% 52%;
-    --foreground: 215 43% 95%; --muted-foreground: 216 23% 72%; --primary-foreground: 27 87% 6%;
-    --destructive: 8 75% 62%;
-  }
-
   * {
     @apply border-border;
   }
   :root {
     color-scheme: dark;
-  }
-  [data-theme='daylight'] {
-    color-scheme: light;
   }
   body {
     @apply bg-background text-foreground font-sans;

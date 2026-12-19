@@ -38,14 +38,8 @@ export default {
     lora: 'LoRA',
     positiveHint: '描述你要的畫面，逗號分隔的 tag 或整句自然語言都可以',
   },
-  theme: {
-    switch: '切換色彩主題',
-    menu: '色彩主題',
-    amber: '深夜琥珀',
-    emerald: '灰階祖母綠',
-    safelight: '暗房安全燈',
-    daylight: '日光紙面',
-    ops: '航管信號橘',
+  settings: {
+    open: '設定',
   },
   generate: {
     start: '開始生成',
