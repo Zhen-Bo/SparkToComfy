@@ -195,6 +195,8 @@ export default {
     backfill: 'Restore all parameters',
     backfillLabel: 'Restore',
     download: 'Download image',
+    loading: 'Loading',
+    loadFailed: "Couldn't load the image. Try again later, or download it.",
   },
   notify: {
     generateFailed: 'Generation failed: {reason}',

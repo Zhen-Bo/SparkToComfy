@@ -195,6 +195,8 @@ export default {
     backfill: '回填全部参数',
     backfillLabel: '回填参数',
     download: '下载图片',
+    loading: '加载中',
+    loadFailed: '图片获取失败，请稍后重试或直接下载',
   },
   notify: {
     generateFailed: '生成失败：{reason}',

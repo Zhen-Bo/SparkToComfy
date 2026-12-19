@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useModalLayer } from '@/lib/useModalLayer'
 import { useCopyImage } from '@/lib/useCopyImage'
 import { hoverCapable } from '@/lib/pointer'
@@ -7,9 +7,12 @@ import { PAN_STEP, ZOOM_FACTOR, useZoomPan } from '@/lib/useZoomPan'
 import { useI18n } from 'vue-i18n'
 import { sizeOf } from '@/stores/catalog'
 import { restoreFromHistory, timeOf } from '@/stores/history'
+import { notifyError } from '@/stores/notify'
 import { locked } from '@/stores/run'
+import { sized } from '@/lib/imageUrl'
 import { PhX, PhArrowSquareIn, PhCaretLeft, PhCaretRight, PhImageBroken, PhArrowsOutSimple, PhDownloadSimple } from '@phosphor-icons/vue'
 import ViewerDock from '@/components/obs/ViewerDock.vue'
+import ViewerLoader from '@/components/obs/ViewerLoader.vue'
 import HistoryThumb from '@/components/obs/HistoryThumb.vue'
 
 const { t } = useI18n()
@@ -39,13 +42,41 @@ function onImgLoad(e) {
   if (!w || !h) return
   const reservedWrongRatio = Math.abs(dims.value.width / dims.value.height - w / h) > 1e-3
   natural.value = { width: w, height: h }
+  loaded.value = true
   if (reservedWrongRatio) fitToStage()
 }
 
-// History records can outlive files deleted from ComfyUI; show a placeholder for missing images.
-const failed = ref(false)
+/* The full-size JPEG loads over its blurred medium thumbnail; the loader appears only once that takes a while.
+   History records can outlive files deleted from ComfyUI; a placeholder stands in for a missing image. */
+const LOADER_DELAY_MS = 300
 const src = computed(() => entry.value.images?.[0] ?? null)
+const failed = ref(false)
+const loaded = ref(false)
+const slow = ref(false)
+const thumbFailed = ref(false)
 const showImage = computed(() => !!src.value && !failed.value)
+const loading = computed(() => showImage.value && !loaded.value)
+let slowTimer = 0
+watch(src, () => {
+  failed.value = false
+  loaded.value = false
+  slow.value = false
+  thumbFailed.value = false
+  clearTimeout(slowTimer)
+  slowTimer = setTimeout(() => { slow.value = true }, LOADER_DELAY_MS)
+}, { immediate: true })
+
+// Removing src cancels the download of an image that is no longer wanted
+const imgEl = ref(null)
+function abortImage() {
+  if (imgEl.value && !imgEl.value.complete) imgEl.value.removeAttribute('src')
+}
+function onImgError(e) {
+  // An aborted request can still report an error; its element no longer carries the shown src
+  if (e.target.getAttribute('src') !== src.value) return
+  failed.value = true
+  notifyError(t('viewer.loadFailed'))
+}
 
 // The fit reads the real sizes of the corner controls and the phone strip; labels and scrollbars change them
 const hintEl = ref(null)
@@ -84,18 +115,20 @@ const { toClipboard } = useCopyImage()
 const copyImage = () => { if (showImage.value) toClipboard(src.value) }
 
 function go(d) {
+  const next = (idx.value + d + props.entries.length) % props.entries.length
+  if (next === idx.value) return // a single image: nothing to switch to, so keep loading it
+  abortImage()
   slideDir.value = d
   natural.value = null // the next file reserves from its own preset, then corrects itself on load
-  failed.value = false
-  idx.value = (idx.value + d + props.entries.length) % props.entries.length
+  idx.value = next
   fitToStage()
 }
 
 function goTo(i) {
   if (i === idx.value) return
+  abortImage()
   slideDir.value = i > idx.value ? 1 : -1
   natural.value = null
-  failed.value = false
   idx.value = i
   fitToStage()
 }
@@ -195,8 +228,10 @@ onMounted(() => {
   fitToStage()
   document.addEventListener('keydown', onKeydown)
 })
+onBeforeUnmount(abortImage)
 onUnmounted(() => {
   sizes.disconnect()
+  clearTimeout(slowTimer)
   document.removeEventListener('keydown', onKeydown)
 })
 
@@ -277,7 +312,7 @@ function backfill() {
         <Transition :name="slideDir > 0 ? 'swap-next' : 'swap-prev'" mode="out-in">
           <div :key="idx" class="swap-item">
             <div
-              class="obs-corners select-none"
+              class="obs-corners relative select-none"
               :style="{
                 ...frameStyle,
                 transform,
@@ -293,12 +328,13 @@ function backfill() {
             >
               <img
                 v-if="showImage"
+                ref="imgEl"
                 :src="src"
                 class="h-full w-full border border-hairline bg-plate-bg object-contain"
                 :alt="t('viewer.imgAlt', { n: idx + 1, width: dims.width, height: dims.height })"
                 draggable="false"
                 @load="onImgLoad"
-                @error="failed = true"
+                @error="onImgError"
               />
               <div
                 v-else
@@ -309,6 +345,13 @@ function backfill() {
                 <PhImageBroken class="h-10 w-10 text-ink-faint" aria-hidden="true" />
                 <p class="text-[13px] text-muted-foreground">{{ t('errors.image_load_failed') }}</p>
               </div>
+              <!-- The medium thumbnail, blurred, holds the frame until the full image has arrived -->
+              <div v-if="loading && !thumbFailed" class="pointer-events-none absolute inset-px overflow-hidden" aria-hidden="true">
+                <img :src="sized(src, 'medium')" class="h-full w-full object-contain blur-[8px]" alt="" draggable="false" @error="thumbFailed = true" />
+              </div>
+              <Transition name="vl">
+                <ViewerLoader v-if="loading && slow" />
+              </Transition>
             </div>
           </div>
         </Transition>
@@ -392,6 +435,11 @@ function backfill() {
   opacity: 0;
   transform: translateX(28px);
 }
+
+.vl-enter-active { transition: opacity 180ms var(--ease-fluid); }
+.vl-leave-active { transition: opacity 120ms ease-out; }
+.vl-enter-from,
+.vl-leave-to { opacity: 0; }
 
 /* Fade rather than toggle, so the arrow eases in as the pointer reaches its side. */
 .stage-nav { opacity: 0; transition: opacity .16s var(--ease-fluid), color .2s var(--ease-fluid), background-color .2s var(--ease-fluid), transform .2s var(--ease-fluid); }
